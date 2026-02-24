@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ГИДРА-ШЛЮЗ: Интегральный ГИРОТОР</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+        }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <script>
+        /**
+         * ГИДРА-ШЛЮЗ: Интегральный ГИРОТОР
+         * Сборка: Дриксель + Люмик + ГИДРА_МОДУЛЬ
+         * Операторная логика: SIS, RUST, Z-Transition, Doppler Effect
+         */
+
+        let points = [];
+        let maxPoints = 250;
+        let spawnRate = 0.15;
+
+        let arms = 6;
+        let segsPerArm = 60;
+        let armRotation = 0;
+        let z_pulse = 0; // Накопитель Z-перехода
+
+        // --- Операторная Библиотека (КВИНТЫ) ---
+        let operators = {
+            GYDRA: 60,
+            NEYRO: 40,
+            ISO: 15,
+            Pulsaris: 50,
+            Vectoris: 30,
+            Doppler: 0 // Динамический оператор
+        };
+
+        function setup() {
+            createCanvas(windowWidth, windowHeight);
+            colorMode(HSB, 360, 100, 100, 100);
+            noCursor();
+            background(0);
+        }
+
+        function windowResized() {
+            resizeCanvas(windowWidth, windowHeight);
+        }
+
+        function draw() {
+            // Эффект "Шлейфа Времени" (дифференциальное затухание)
+            background(0, 15); 
+
+            const cx = mouseX || width / 2;
+            const cy = mouseY || height / 2;
+            
+            // Вычисляем Доплер (скорость движения курсора/Фокуса)
+            let speedMouse = dist(mouseX, mouseY, pmouseX, pmouseY);
+            operators.Doppler = lerp(operators.Doppler, speedMouse, 0.1);
+            
+            // Настройка динамики через ISO и GYDRA
+            let armRotSpeed = map(operators.ISO, 0, 100, 0.005, 0.03);
+            armRotation += armRotSpeed * (1 + operators.Doppler * 0.05);
+            
+            let spiralFactor = map(operators.GYDRA, 0, 100, 0.05, 0.3);
+            z_pulse = lerp(z_pulse, 0, 0.05); // Затухание после клика
+
+            const hydraNodes = [];
+            
+            for (let a = 0; a < arms; a++) {
+                const baseAngle = TWO_PI * a / arms + armRotation;
+                
+                for (let i = 0; i < segsPerArm; i++) {
+                    const t = i / (segsPerArm - 1);
+                    const distFromCenter = lerp(10, min(width, height) * 0.35, t) + z_pulse * 50;
+                    
+                    // Эффект Доплера: искажение угла при движении
+                    const spiralAngle = baseAngle + spiralFactor * distFromCenter + (operators.Doppler * 0.01 * t);
+
+                    // Pulsaris: Бионическое дыхание
+                    let wave = 15 * sin(frameCount * 0.05 + i * 0.2 + a);
+                    let radius = max(1, lerp(18, 2, t) + 4 * sin(frameCount * 0.1 + i));
+                    radius *= (1 + operators.Doppler * 0.02); // Утолщение при движении
+
+                    let x = cx + cos(spiralAngle) * (distFromCenter + wave);
+                    let y = cy + sin(spiralAngle) * (distFromCenter + wave);
+
+                    // Vectoris: Эфирный дрейф
+                    x += 5 * cos(frameCount * 0.02 + a);
+                    y += 5 * sin(frameCount * 0.02 + a);
+
+                    hydraNodes.push({x, y, r: radius, i, arm: a});
+                    
+                    if (random() < spawnRate && points.length < maxPoints) {
+                        points.push(new Pt(x, y, (i/segsPerArm)));
+                    }
+                }
+            }
+
+            // Отрисовка ГИДРЫ (Интегральный Слой)
+            for (const node of hydraNodes) {
+                // Doppler Color Shift: Синее при движении (Blueshift), Красное в покое
+                let baseHue = (200 + node.i * 2 + frameCount * 0.5) % 360;
+                let shiftHue = (baseHue - operators.Doppler * 2) % 360;
+                
+                let brightness = map(node.i, 0, segsPerArm, 100, 40);
+                let alpha = map(sin(frameCount * 0.05 + node.i), -1, 1, 30, 70);
+
+                fill(shiftHue, 80, brightness, alpha);
+                noStroke();
+                circle(node.x, node.y, node.r);
+
+                // Внешнее свечение (Атмосфера)
+                if (node.i % 5 === 0) {
+                    stroke(shiftHue, 50, 100, alpha * 0.3);
+                    noFill();
+                    circle(node.x, node.y, node.r * 2.5);
+                }
+            }
+
+            // Обновление частиц РОЯ (искры RUST)
+            for (let i = points.length - 1; i >= 0; i--) {
+                points[i].update();
+                points[i].show();
+                if (points[i].isDead()) points.splice(i, 1);
+            }
+        }
+
+        function mousePressed() {
+            // Акт ХОДА: Хаотизация Квинтов + Z-всплеск
+            z_pulse = 20; 
+            for (let op in operators) {
+                if (op !== 'Doppler') operators[op] = random(20, 90);
+            }
+        }
+
+        function touchStarted() {
+            mousePressed();
+            return false;
+        }
+
+        // --- Класс Точки РОЯ (Наследие RUST) ---
+        class Pt {
+            constructor(x, y, t) {
+                this.pos = createVector(x, y);
+                this.vel = p5.Vector.random2D().mult(random(1, 3));
+                this.life = 255;
+                this.decay = random(2, 5);
+                this.hue = (200 + t * 100) % 360;
+            }
+
+            update() {
+                this.pos.add(this.vel);
+                this.life -= this.decay;
+                this.vel.mult(0.95); // Трение времени
+            }
+
+            show() {
+                noStroke();
+                fill(this.hue, 70, 100, this.life / 2.5);
+                ellipse(this.pos.x, this.pos.y, 3);
+            }
+
+            isDead() { return this.life <= 0; }
+        }
+    </script>
+</body>
+</html>
